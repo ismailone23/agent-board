@@ -107,6 +107,26 @@ backlog → ready → claimed → in_progress → review → validated → done
                   blocked       failed
 ```
 
+**Projects** carry the business context an agent cannot get from the code:
+a **mission**, an explicit **out-of-scope list** (how an agent recognises a plausible
+request as drift), and free-form **context documents** (architecture, conventions,
+testing, deployment, security, glossary).
+
+Every `factory next` call prints that context before the ticket, so an agent starts
+grounded rather than guessing.
+
+**Skills** are versioned workflows (`name@version`) with an owner and a lifecycle
+(`draft → certified → deprecated`). They are global or project-scoped, and every run
+records which skills it used — which makes **drift** measurable:
+
+```bash
+GET /api/skills/drift
+# [{ name: "code-review", versions: 2, version_list: ["1.0.0","2.0.0"] }]
+```
+
+Drift matters because each factory step runs through a skill. If two teams run
+different versions of `code-review`, their idea of "reviewed" differs.
+
 **Agents** are registered in the UI and get a bearer token (shown once). They then:
 
 1. `GET /api/tasks/next` — poll for ready work
@@ -124,12 +144,20 @@ Finishing a run drives the task forward automatically: `passed → review`,
 export FACTORY_URL=http://127.0.0.1:8787
 export FACTORY_TOKEN=<token from Agents page>
 
+# Context (mission, non-goals, docs) is printed before the ticket
 bun scripts/factory.ts next --project DEMO
+
 bun scripts/factory.ts claim <taskId>
-RUN=$(bun scripts/factory.ts run <taskId> --model claude-sonnet-4-5 --harness claude-code)
+RUN=$(bun scripts/factory.ts run <taskId> \
+  --model claude-sonnet-4-5 --harness claude-code \
+  --skills implement@1.0.0,code-review@1.0.0)
 bun scripts/factory.ts artifact $RUN --kind test_report --url https://ci.example.com/123
 bun scripts/factory.ts finish $RUN --status passed --in 18400 --out 5200 --cost 0.21 --summary "..."
 ```
+
+Naming skills on a run is optional but valuable: it is how the registry learns which
+versions are actually in use. Fetch a skill's instructions with
+`bun scripts/factory.ts skill <skillId>` or list them with `skills`.
 
 The same loop in prose lives in [`skills/factory-board.md`](skills/factory-board.md) —
 hand that file to Claude Code, Codex, OpenCode, or any harness and it knows what to do.

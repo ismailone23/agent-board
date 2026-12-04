@@ -63,12 +63,14 @@ function usage() {
 
   factory next [--project KEY] [--label L]
   factory claim <taskId>
-  factory run <taskId> [--model M] [--harness H]
+  factory run <taskId> [--model M] [--harness H] [--skills a@1.0.0,b@2.0.0]
   factory finish <runId> --status passed|failed|needs_human|cancelled [--in N] [--out N] [--cost USD] [--summary S] [--log URL]
   factory artifact <runId> --url URL [--kind log|screenshot|patch|test_report|coverage|other] [--meta JSON]
   factory comment <taskId> <text>
   factory move <taskId> <status>
   factory task <taskId>
+  factory skills
+  factory skill <skillId>
   factory whoami
 
 env: FACTORY_URL (default http://127.0.0.1:8787), FACTORY_TOKEN (required)`);
@@ -86,8 +88,24 @@ switch (cmd) {
     const qs = new URLSearchParams();
     if (flags.project) qs.set("project", flags.project);
     if (flags.label) qs.set("label", flags.label);
-    const { task } = await call("GET", `/tasks/next?${qs}`);
+    const { task, context } = await call("GET", `/tasks/next?${qs}`);
     if (!task) { console.log("No ready tasks."); break; }
+
+    if (context?.mission) {
+      console.log(`\n\x1b[1m${context.key} — ${context.name}\x1b[0m`);
+      console.log(`\x1b[2mmission:\x1b[0m ${context.mission}`);
+      if (context.out_of_scope?.length) {
+        console.log(`\x1b[33mout of scope (do not build):\x1b[0m`);
+        for (const item of context.out_of_scope) console.log(`  ✕ ${item}`);
+      }
+      const docs = Object.entries(context.docs ?? {}).filter(([, v]) => String(v ?? "").trim());
+      if (docs.length) {
+        console.log(`\x1b[2mcontext docs:\x1b[0m`);
+        for (const [k, v] of docs) console.log(`  ${k}: ${String(v).slice(0, 200)}`);
+      }
+      console.log("");
+    }
+
     console.log(`${task.id}  [P${task.priority}] ${task.project_key}  ${task.title}`);
     if (task.spec) console.log(`\n${task.spec}`);
     break;
@@ -98,12 +116,29 @@ switch (cmd) {
     break;
   }
   case "run": {
-    const { run } = await call("POST", "/agent/runs", {
+    const skills = flags.skills ? String(flags.skills).split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+    const { run, skills: used } = await call("POST", "/agent/runs", {
       task_id: need(arg1, "taskId"),
       model: flags.model ?? null,
       harness: flags.harness ?? null,
+      skills,
     });
     console.log(run.id);
+    if (used?.length) console.error(`skills: ${used.join(", ")}`);
+    break;
+  }
+  case "skills": {
+    const { skills } = await call("GET", "/skills");
+    for (const s of skills) {
+      console.log(`${s.name}@${s.version}  ${s.status.padEnd(10)} ${s.project_key ?? "global"}`);
+    }
+    if (!skills.length) console.log("No skills registered.");
+    break;
+  }
+  case "skill": {
+    const { skill } = await call("GET", `/skills/${need(arg1, "skillId")}`);
+    console.log(`# ${skill.name}@${skill.version} (${skill.status})\n`);
+    console.log(skill.body || "(no instructions)");
     break;
   }
   case "finish": {

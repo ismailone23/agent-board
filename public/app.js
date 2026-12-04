@@ -4,6 +4,8 @@ import { renderTask } from "./views/task.js";
 import { renderAgents } from "./views/agents.js";
 import { renderFeed } from "./views/feed.js";
 import { renderStats } from "./views/stats.js";
+import { renderSkills } from "./views/skills.js";
+import { renderProjects, renderProject } from "./views/projects.js";
 
 const state = {
   user: null,
@@ -141,8 +143,10 @@ function renderAuth(mode = "login") {
 function renderShell() {
   const nav = [
     { key: "board", label: "Board", ico: "▦" },
-    { key: "feed", label: "Activity", ico: "≋" },
+    { key: "projects", label: "Projects", ico: "◱" },
+    { key: "skills", label: "Skills", ico: "◆" },
     { key: "agents", label: "Agents", ico: "◈" },
+    { key: "feed", label: "Activity", ico: "≋" },
     { key: "stats", label: "Stats", ico: "◔" },
   ];
 
@@ -201,6 +205,13 @@ async function route() {
       await renderTask(content, { state, navigate, id: arg });
     } else if (view === "agents") {
       await renderAgents(content, { state, navigate });
+    } else if (view === "skills") {
+      await renderSkills(content, { state, navigate });
+    } else if (view === "projects") {
+      await renderProjects(content, { state, navigate, reloadProjects: loadProjects });
+    } else if (view === "project" && arg) {
+      state.projectId = arg;
+      await renderProject(content, { state, navigate });
     } else if (view === "feed") {
       await renderFeed(content, { state, navigate });
     } else if (view === "stats") {

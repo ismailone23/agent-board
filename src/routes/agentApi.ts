@@ -11,7 +11,9 @@ agentApi.get("/whoami", (c) => c.json({ agent: c.get("agent") }));
 /** Start a run against a task the agent owns. */
 agentApi.post("/runs", async (c) => {
   const agent = c.get("agent")!;
-  const { task_id, model, harness } = await body<{ task_id?: string; model?: string; harness?: string }>(c);
+  const { task_id, model, harness, skills } = await body<{
+    task_id?: string; model?: string; harness?: string; skills?: string[];
+  }>(c);
   if (!task_id) return c.json({ error: "task_id required" }, 400);
 
   const [task] = await sql`
@@ -26,6 +28,20 @@ agentApi.post("/runs", async (c) => {
     values (${task_id}, ${agent.id}, ${model ?? null}, ${harness ?? null})
     returning *
   `;
+
+  // Record which registry skills this run used, so version drift is visible.
+  // Accepts either skill UUIDs or "name@version" references.
+  const used: string[] = [];
+  for (const ref of skills ?? []) {
+    const [skill] = ref.includes("@")
+      ? await sql`select id, name, version from skills where name = ${ref.split("@")[0]} and version = ${ref.split("@")[1]} limit 1`
+      : await sql`select id, name, version from skills where id::text = ${ref} limit 1`;
+    if (skill) {
+      await sql`insert into run_skills (run_id, skill_id) values (${run.id}, ${skill.id}) on conflict do nothing`;
+      used.push(`${skill.name}@${skill.version}`);
+    }
+  }
+
   // A claimed task that starts running is in progress.
   await sql`
     update tasks set status = 'in_progress', updated_at = now()
@@ -34,9 +50,9 @@ agentApi.post("/runs", async (c) => {
   await emit({
     actorType: "agent", actorId: agent.id, actorName: agent.name,
     verb: "started run", entityType: "run", entityId: run.id,
-    payload: { task_id, model, harness },
+    payload: { task_id, model, harness, skills: used },
   });
-  return c.json({ run }, 201);
+  return c.json({ run, skills: used }, 201);
 });
 
 /** Finish a run and record usage + outcome. */

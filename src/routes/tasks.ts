@@ -79,7 +79,12 @@ taskRoutes.get("/next", requireAgent, async (c) => {
     order by t.priority asc, t.created_at asc
     limit 1
   `;
-  return c.json({ task: task ?? null });
+  if (!task) return c.json({ task: null, context: null });
+  // Ground the agent in the project's business context, not just the ticket.
+  const [context] = await sql`
+    select mission, out_of_scope, docs, key, name from projects where id = ${task.project_id}
+  `;
+  return c.json({ task, context });
 });
 
 taskRoutes.get("/:id", requireUser, async (c) => {

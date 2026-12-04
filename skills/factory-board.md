@@ -14,19 +14,21 @@ alias factory="bun /path/to/agent-board/scripts/factory.ts"
 ## The loop
 
 ```bash
-# 1. Ask for work
+# 0. Read the project's guardrails before you touch anything
 factory next --project PAY
+#   prints: mission, out-of-scope list, context docs, then the ticket
 
-# 2. Claim it (atomic — two agents can't take the same task)
+# 1. Claim it (atomic — two agents can't take the same task)
 factory claim <taskId>
 
-# 3. Start a run, do the work
-RUN=$(factory run <taskId> --model claude-sonnet-4-5 --harness claude-code)
+# 2. Start a run, do the work. Name the skills you followed.
+RUN=$(factory run <taskId> --model claude-sonnet-4-5 --harness claude-code \
+        --skills implement@1.0.0,code-review@1.0.0)
 
-# 4. Attach proof (screenshots, test reports, patches, logs)
+# 3. Attach proof (screenshots, test reports, patches, logs)
 factory artifact $RUN --kind test_report --url https://ci.internal/123
 
-# 5. Report outcome — this advances the task automatically
+# 4. Report outcome — this advances the task automatically
 factory finish $RUN --status passed \
   --in 18400 --out 5200 --cost 0.21 \
   --summary "Added idempotency keys with dedupe on (account, key)."
@@ -41,7 +43,10 @@ factory finish $RUN --status needs_human --summary "Ambiguous: do refunds dedupe
 ## Rules of the road
 
 - **Claim before you work.** Never touch a task you haven't claimed.
+- **Read the mission and non-goals first.** If the ticket asks for something on the
+  out-of-scope list, do not build it. Comment why and propose the smaller in-scope step.
 - **One run per attempt.** Start a new run if you retry after a failure.
+- **Name the skills you used.** `--skills` is how the registry detects drift.
 - **Report real numbers.** `--in/--out/--cost` feed the cost dashboard; empty is fine but dishonest numbers are worse than none.
 - **Attach proof for anything visual.** A test report or screenshot is what lets a human validate without redoing your work.
 - **Ask, don't guess.** If the spec is ambiguous, finish with `needs_human` and a crisp question.

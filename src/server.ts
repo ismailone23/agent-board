@@ -6,6 +6,7 @@ import { projectRoutes } from "./routes/projects.ts";
 import { taskRoutes } from "./routes/tasks.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { agentApi } from "./routes/agentApi.ts";
+import { skillRoutes } from "./routes/skills.ts";
 import { activityRoutes } from "./routes/activity.ts";
 
 const app = new Hono();
@@ -20,6 +21,7 @@ app.route("/api/auth", authRoutes);
 app.route("/api/projects", projectRoutes);
 app.route("/api/tasks", taskRoutes);
 app.route("/api/agents", agentRoutes);
+app.route("/api/skills", skillRoutes);
 app.route("/api/agent", agentApi);
 app.route("/api", activityRoutes);
 

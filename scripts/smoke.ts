@@ -139,18 +139,87 @@ ok("human closes task", done.status === 200 && done.json?.task?.status === "done
 const act = await call("GET", "/api/activity?limit=100");
 ok("activity feed has events", Array.isArray(act.json?.events) && act.json.events.length > 0, act.json?.events?.length);
 
-const stats = await call("GET", "/api/stats");
-ok("stats has task counts", stats.json?.tasks?.total >= 1, stats.json?.tasks);
-ok("stats counts the run", stats.json?.runs?.total >= 1, stats.json?.runs);
+// 18. Skill registry: create, version, drift, attribution on a run
+const skill1 = await call("POST", "/api/skills", {
+  name: `smoke-skill-${rand}`, version: "1.0.0", status: "certified",
+  body: "Do the thing carefully.", description: "smoke",
+});
+ok("create skill", skill1.status === 201 && skill1.json?.skill?.status === "certified", skill1.json);
 
-// 18. Unauthorized access blocked (drop the session cookie first)
+const skill2 = await call("POST", "/api/skills", {
+  name: `smoke-skill-${rand}`, version: "2.0.0", status: "draft",
+});
+ok("create second version", skill2.status === 201, skill2.json);
+
+const dupe = await call("POST", "/api/skills", { name: `smoke-skill-${rand}`, version: "1.0.0" });
+ok("duplicate skill version rejected", dupe.status === 409, dupe.json);
+
+const drift = await call("GET", "/api/skills/drift");
+ok("drift report sees both versions",
+  (drift.json?.drift ?? []).some((d) => d.name === `smoke-skill-${rand}` && d.versions === 2),
+  drift.json?.drift);
+
+const patchSkill = await call("PATCH", `/api/skills/${skill2.json.skill.id}`, { status: "certified" });
+ok("certify a skill", patchSkill.json?.skill?.status === "certified", patchSkill.json);
+
+const badStatus = await call("PATCH", `/api/skills/${skill2.json.skill.id}`, { status: "nonsense" });
+ok("invalid skill status rejected", badStatus.status === 400, badStatus.json);
+
+// Attribution: start a run that names a skill, then check usage_count.
+// Needs its own task — the first one was closed earlier in this test.
+const skillTask = await call("POST", "/api/tasks", {
+  project_id: project.id, title: "Skill attribution task", priority: 3,
+});
+await call("PATCH", `/api/tasks/${skillTask.json.task.id}`, { status: "ready" });
+await call("POST", `/api/tasks/${skillTask.json.task.id}/claim`, undefined, agentToken);
+
+const run2 = await call("POST", "/api/agent/runs", {
+  task_id: skillTask.json.task.id, model: "m", harness: "h",
+  skills: [`smoke-skill-${rand}@1.0.0`, "does-not-exist@9.9.9"],
+}, agentToken);
+ok("run accepts skill refs", run2.status === 201, run2.json);
+
+const listed = await call("GET", `/api/skills?q=smoke-skill-${rand}`);
+const v1 = (listed.json?.skills ?? []).find((s) => s.version === "1.0.0");
+ok("skill usage attributed to run", v1?.usage_count >= 1, v1?.usage_count);
+
+const unknownDropped = run2.json?.skills?.length === 1;
+ok("unknown skill refs are ignored", unknownDropped, run2.json?.skills);
+
+// 19. Project context documents
+const ctxProj = await call("POST", "/api/projects", {
+  key: `C${rand.slice(0, 2).toUpperCase()}`,
+  name: "Context Project",
+  mission: "Never lose a payment.",
+  out_of_scope: ["crypto", "merchant onboarding"],
+  docs: { architecture: "Postgres + Kafka", conventions: "strict TS" },
+});
+ok("project accepts mission/non-goals/docs", ctxProj.status === 201 &&
+  ctxProj.json.project.mission === "Never lose a payment." &&
+  ctxProj.json.project.out_of_scope.length === 2 &&
+  ctxProj.json.project.docs.architecture === "Postgres + Kafka", ctxProj.json?.project);
+
+const patchedProj = await call("PATCH", `/api/projects/${ctxProj.json.project.id}`, {
+  mission: "Never lose a payment. Ever.",
+  out_of_scope: ["crypto"],
+  docs: { architecture: "Postgres + Kafka", testing: "vitest" },
+});
+ok("project docs are editable", patchedProj.json?.project?.docs?.testing === "vitest" &&
+  patchedProj.json?.project?.out_of_scope?.length === 1, patchedProj.json?.project);
+
+// 20. Unauthorized access blocked (drop the session cookie first)
 const savedCookie = cookie;
 cookie = "";
 const noAuth = await call("GET", "/api/tasks");
 cookie = savedCookie;
 ok("anonymous cannot list tasks", noAuth.status === 401, noAuth.status);
 
-// 19. Bad agent token blocked
+// 21. Stats (after all the work above)
+const stats = await call("GET", "/api/stats");
+ok("stats has task counts", stats.json?.tasks?.total >= 1, stats.json?.tasks);
+ok("stats counts the runs", stats.json?.runs?.total >= 2, stats.json?.runs);
+
+// 22. Bad agent token blocked
 const badTok = await call("GET", "/api/agent/whoami", undefined, "nope");
 ok("bad agent token rejected", badTok.status === 401, badTok.status);
 
@@ -166,6 +235,8 @@ if (process.env.CLEANUP !== "0") {
     process.env.DATABASE_URL ??= "postgres://factory:factory@localhost:5432/factory";
     const { sql } = await import("../src/db.ts");
     await sql`delete from projects where id = ${project.id}`;
+    await sql`delete from projects where id = ${ctxProj.json.project.id}`;
+    await sql`delete from skills where name like ${"smoke-skill-" + rand + "%"}`;
     await sql`delete from agents where owner_id = ${user.id}`;
     await sql`delete from users where id = ${user.id}`;
     await sql.end();

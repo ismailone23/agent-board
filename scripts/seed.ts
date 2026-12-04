@@ -31,11 +31,43 @@ if (existing) {
 let [project] = await sql`select id from projects where key = 'DEMO'`;
 if (!project) {
   [project] = await sql`
-    insert into projects (key, name, description)
-    values ('DEMO', 'Demo Workspace', 'A sample project to explore Factory Board')
+    insert into projects (key, name, description, mission, out_of_scope, docs)
+    values (
+      'DEMO',
+      'Demo Workspace',
+      'A sample project to explore Factory Board',
+      'Keep payments correct, fast, and idempotent. Every refund and payout must be replayable without double-charging a customer.',
+      ${[
+        "Multi-currency payout routing",
+        "Merchant self-serve onboarding",
+        "Crypto settlement",
+      ]},
+      ${sql.json({
+        architecture: "Bun services behind an API gateway; Postgres for state; Kafka for the ledger.",
+        conventions: "Strict TypeScript, no `any`, Zod validation at every boundary, no barrel files.",
+        testing: "Vitest. Unit coverage ≥ 80%. Every endpoint needs a request/response fixture.",
+        deployment: "Staging on merge, production on manual approval. Rollback is a single revert.",
+        security: "Secrets via environment only. Never log card data or full account numbers.",
+      })}
+    )
     returning id
   `;
-  console.log("Created project: DEMO");
+  console.log("Created project: DEMO (with mission, non-goals, docs)");
+} else {
+  // Refresh the context docs on re-seed so the example stays current.
+  await sql`
+    update projects set
+      mission = 'Keep payments correct, fast, and idempotent. Every refund and payout must be replayable without double-charging a customer.',
+      out_of_scope = ${["Multi-currency payout routing", "Merchant self-serve onboarding", "Crypto settlement"]},
+      docs = ${sql.json({
+        architecture: "Bun services behind an API gateway; Postgres for state; Kafka for the ledger.",
+        conventions: "Strict TypeScript, no `any`, Zod validation at every boundary, no barrel files.",
+        testing: "Vitest. Unit coverage ≥ 80%. Every endpoint needs a request/response fixture.",
+        deployment: "Staging on merge, production on manual approval. Rollback is a single revert.",
+        security: "Secrets via environment only. Never log card data or full account numbers.",
+      })}
+    where id = ${project.id}
+  `;
 }
 
 // Reset demo tasks so re-running seed gives a clean board.
@@ -62,6 +94,63 @@ for (const [title, spec, priority, status] of tasks as [string, string, number, 
   ids.push({ id: t.id, status: t.status });
 }
 
+// Skills: a small, realistic registry. Two versions of code-review on purpose,
+// so the drift report has something to show.
+const skills: [string, string, string, string, string][] = [
+  ["plan-release", "1.0.0", "certified", "Turns a PRD into an ordered, dependency-aware backlog.", `# Plan a release
+
+Read the PRD and the project mission. Produce an ordered list of 10–20 tickets.
+
+Rules:
+- Each ticket is independently shippable and has a testable acceptance criterion.
+- Call out dependencies explicitly ("blocked by #N").
+- Reject anything in the project's out-of-scope list. Say why in one line.
+- The first ticket must leave the app runnable end to end.`],
+  ["implement", "1.0.0", "certified", "The core build loop: plan, implement, test.", `# Implement a ticket
+
+1. Re-read the ticket, the project mission, and its out-of-scope list.
+2. Write a short plan before editing. If the ticket contradicts the mission, stop and
+   post a comment instead of building it.
+3. Implement the smallest change that satisfies the acceptance criterion.
+4. Run the project's test command. Fix failures you caused.
+5. Open a PR that names the ticket and summarises the risk.`],
+  ["code-review", "1.0.0", "certified", "Reviews a PR for correctness and tests.", `# Code review
+
+Review the diff, not the author's intent.
+
+- Does every acceptance criterion have a test?
+- Are error paths handled, or do they throw raw?
+- Any secret, credential or PII in logs?
+- Does it touch a protected path? If so, request a human.
+
+Verdict: ready, or a list of blocking findings.`],
+  ["code-review", "2.0.0", "draft", "Adds maintainability and blast-radius checks.", `# Code review v2
+
+Everything in v1, plus:
+
+- Blast radius: what else calls this? Grep for the symbol before approving.
+- Naming: does the new function name describe the behaviour, or the implementation?
+- Is a comment explaining *why*, or restating *what* the code already says?
+- Could this be deleted instead of added?`],
+  ["validate-runtime", "1.0.0", "certified", "Drives the running app like a user.", `# Runtime validation
+
+Never trust unit tests alone for a user-facing change.
+
+1. Start the app from a clean state.
+2. Walk the journey the ticket claims to change, as a user would.
+3. Capture a screenshot or response for each step.
+4. Attach the evidence to the run. State plainly what you observed.`],
+];
+
+await sql`delete from skills where project_id is null`;
+for (const [name, version, status, description, body] of skills) {
+  await sql`
+    insert into skills (name, version, description, body, status, owner_id, project_id)
+    values (${name}, ${version}, ${description}, ${body}, ${status}, ${userId}, null)
+  `;
+}
+console.log(`Created ${skills.length} skills (including two code-review versions for the drift report).`);
+
 // A demo agent and a couple of finished runs so stats/agents are populated.
 let [agent] = await sql`select id from agents where name = 'demo-agent'`;
 if (!agent) {
@@ -75,6 +164,9 @@ if (!agent) {
   console.log("\nDemo agent created. To run it yourself, register your own token in the UI.");
 }
 
+const [implementSkill] = await sql`select id from skills where name = 'implement' and version = '1.0.0'`;
+const [reviewSkill] = await sql`select id from skills where name = 'code-review' and version = '1.0.0'`;
+
 for (const t of ids.filter((x) => ["review", "done", "in_progress"].includes(x.status))) {
   const [run] = await sql`
     insert into runs (task_id, agent_id, model, harness, status, ended_at, tokens_in, tokens_out, cost_usd, summary)
@@ -84,6 +176,9 @@ for (const t of ids.filter((x) => ["review", "done", "in_progress"].includes(x.s
             18400, 5200, 0.2137, 'Implemented and validated; all tests green.')
     returning id
   `;
+  for (const skillId of [implementSkill?.id, reviewSkill?.id].filter(Boolean)) {
+    await sql`insert into run_skills (run_id, skill_id) values (${run.id}, ${skillId}) on conflict do nothing`;
+  }
   if (t.status !== "in_progress") {
     await sql`
       insert into artifacts (run_id, kind, url, meta)
