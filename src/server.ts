@@ -1,6 +1,12 @@
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { migrate, sql } from "./db.ts";
+import { authRoutes } from "./routes/auth.ts";
+import { projectRoutes } from "./routes/projects.ts";
+import { taskRoutes } from "./routes/tasks.ts";
+import { agentRoutes } from "./routes/agents.ts";
+import { agentApi } from "./routes/agentApi.ts";
+import { activityRoutes } from "./routes/activity.ts";
 
 const app = new Hono();
 app.use("*", logger());
@@ -10,9 +16,22 @@ app.get("/api/health", async (c) => {
   return c.json({ ok: true, db: row.ok === 1, at: row.at });
 });
 
+app.route("/api/auth", authRoutes);
+app.route("/api/projects", projectRoutes);
+app.route("/api/tasks", taskRoutes);
+app.route("/api/agents", agentRoutes);
+app.route("/api/agent", agentApi);
+app.route("/api", activityRoutes);
+
+app.notFound((c) => c.json({ error: "not found" }, 404));
+app.onError((err, c) => {
+  console.error(err);
+  return c.json({ error: "internal error" }, 500);
+});
+
 await migrate();
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? "127.0.0.1";
-console.log(`Factory Board API listening on http://${host}:${port}`);
+console.log(`Factory Board API on http://${host}:${port}`);
 
 export default { port, hostname: host, fetch: app.fetch };
