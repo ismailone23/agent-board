@@ -8,7 +8,9 @@
     "start": "bun src/server.ts",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
-    "db:reset": "docker compose down -v && docker compose up -d db",
+    "db:reset": "docker compose down -v && docker compose up -d db && bun run migrate",
+    "migrate": "bun scripts/migrate.ts",
+    "db:status": "bun scripts/migrate.ts status",
     "seed": "bun scripts/seed.ts",
     "smoke": "bun scripts/smoke.ts",
     "agent": "bun scripts/factory.ts"

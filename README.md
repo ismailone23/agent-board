@@ -27,14 +27,52 @@ docker compose up -d db
 cp .env.example .env
 bun install
 
-# 3. Run
+# 3. Apply database migrations
+bun run migrate
+
+# 4. Run
 bun run dev            # http://127.0.0.1:8787
 
-# 4. (optional) demo data — login demo@factory.local / factory123
+# 5. (optional) demo data — login demo@factory.local / factory123
 bun run seed
 ```
 
 First account you register becomes the workspace admin.
+
+The server also applies migrations on boot, so `bun run dev` alone works on a fresh
+database. Run `bun run migrate` explicitly in deploy scripts or CI.
+
+### Migrations
+
+Schema changes live in `migrations/` as numbered SQL files:
+
+```
+migrations/
+  001_init.sql
+  002_add_task_estimates.sql     # next change
+```
+
+Each runs once, in filename order, inside its own transaction, and is recorded in
+`schema_migrations`. A failing migration rolls back completely and is not recorded,
+so you can fix the file and re-run.
+
+```bash
+bun run migrate        # apply everything pending
+bun run db:status      # show applied vs pending
+bun run db:reset       # drop the volume, recreate, migrate
+```
+
+To add a change, create the next number and run `bun run migrate`:
+
+```bash
+cat > migrations/002_add_task_estimates.sql <<'SQL'
+alter table tasks add column if not exists estimate_hours numeric(5,2);
+SQL
+bun run migrate
+```
+
+Migrations are applied under a Postgres advisory lock, so the dev server and a manual
+`bun run migrate` can both run without applying the same file twice.
 
 ### Upgrading from Postgres 16
 
@@ -101,15 +139,18 @@ hand that file to Claude Code, Codex, OpenCode, or any harness and it knows what
 ```
 src/
   server.ts          Hono app, static UI, startup
-  db.ts              Postgres pool + idempotent migrate()
-  schema.sql         all tables
+  db.ts              Postgres pool + migrate()
+  migrations.ts      numbered migration runner (advisory-locked)
   auth.ts            argon2 passwords, sessions, agent tokens
   events.ts          event bus (persist + broadcast for SSE)
   routes/            auth, projects, tasks, agents, agentApi, activity
+migrations/
+  001_init.sql       schema, in applied order
 public/
   index.html, app.css, lib.js, app.js
   views/             board, task, agents, feed, stats
 scripts/
+  migrate.ts         apply migrations / show status
   factory.ts         agent CLI
   seed.ts            demo data
   smoke.ts           end-to-end API test (26 checks)

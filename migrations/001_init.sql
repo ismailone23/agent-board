@@ -1,4 +1,6 @@
--- Factory Board schema. Idempotent: safe to run on every boot.
+-- 001_init.sql — initial schema.
+-- Idempotent so it can also be applied to a database created before migrations
+-- existed (the tables are already there; IF NOT EXISTS makes that a no-op).
 
 create table if not exists users (
   id            uuid primary key default gen_random_uuid(),
