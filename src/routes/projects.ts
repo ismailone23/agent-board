@@ -17,7 +17,7 @@ projectRoutes.get("/", async (c) => {
     select p.*,
            (select count(*)::int from tasks t where t.project_id = p.id) as task_count,
            (select count(*)::int from tasks t where t.project_id = p.id and t.status = 'done') as done_count,
-           (select count(*)::int from skills s where s.project_id = p.id) as skill_count
+           (select count(*)::int from skills s where s.project_id = p.id or s.project_id is null) as skill_count
     from projects p
     order by p.created_at
   `;
@@ -69,7 +69,8 @@ projectRoutes.get("/:id", async (c) => {
   const skills = await sql`
     select s.*, u.name as owner_name from skills s
     left join users u on u.id = s.owner_id
-    where s.project_id = ${id} order by s.name
+    where s.project_id = ${id} or s.project_id is null
+    order by s.name, s.version
   `;
   return c.json({ project, tasks, skills, docKeys: DOC_KEYS });
 });

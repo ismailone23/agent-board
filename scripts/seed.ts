@@ -164,6 +164,16 @@ if (!agent) {
   console.log("\nDemo agent created. To run it yourself, register your own token in the UI.");
 }
 
+// Mark the demo agent as recently seen so the dashboard isn't dead on first visit.
+await sql`update agents set last_seen_at = now() - interval '4 minutes' where id = ${agent.id}`;
+
+// Tasks in flight or awaiting review must name the agent that did the work,
+// otherwise the board can't show who owns them.
+await sql`
+  update tasks set claimed_by_agent_id = ${agent.id}
+  where project_id = ${project.id} and status in ('claimed', 'in_progress', 'review')
+`;
+
 const [implementSkill] = await sql`select id from skills where name = 'implement' and version = '1.0.0'`;
 const [reviewSkill] = await sql`select id from skills where name = 'code-review' and version = '1.0.0'`;
 
