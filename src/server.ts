@@ -8,6 +8,9 @@ import { agentRoutes } from "./routes/agents.ts";
 import { agentApi } from "./routes/agentApi.ts";
 import { skillRoutes } from "./routes/skills.ts";
 import { activityRoutes } from "./routes/activity.ts";
+import { metaRoutes } from "./routes/meta.ts";
+import { promptRoutes } from "./routes/prompt.ts";
+import { dashboardRoutes } from "./routes/dashboard.ts";
 
 const app = new Hono();
 app.use("*", logger());
@@ -18,12 +21,25 @@ app.get("/api/health", async (c) => {
 });
 
 app.route("/api/auth", authRoutes);
+// Public discovery endpoints must be mounted before the authenticated /api group.
+app.route("/api", metaRoutes);
 app.route("/api/projects", projectRoutes);
 app.route("/api/tasks", taskRoutes);
+app.route("/api/tasks", promptRoutes);
 app.route("/api/agents", agentRoutes);
 app.route("/api/skills", skillRoutes);
 app.route("/api/agent", agentApi);
 app.route("/api", activityRoutes);
+app.route("/api", dashboardRoutes);
+
+// Serve the agent guide at the root as well, so "read /skill.md" works plainly.
+app.get("/skill.md", async (c) => {
+  const file = Bun.file(new URL("../skills/factory-board.md", import.meta.url));
+  if (!(await file.exists())) return c.text("# Factory Board", 404);
+  return new Response(await file.text(), {
+    headers: { "content-type": "text/markdown; charset=utf-8" },
+  });
+});
 
 // Static UI. Anything that is not an API call falls back to index.html so
 // hash-routing views deep-link cleanly.

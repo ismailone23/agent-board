@@ -43,10 +43,13 @@ export async function renderBoard(content, { state, navigate, reloadProjects }) 
 
   function draw() {
     clear(boardEl);
+    // Always show the working path; only show the rest when they hold work.
+    const CORE = new Set(["ready", "in_progress", "review"]);
     for (const col of STATUS_COLUMNS) {
       const items = filtered.filter((t) => t.status === col.key);
+      if (!items.length && !CORE.has(col.key)) continue;
       const body = h("div", { class: "column-body" });
-      if (!items.length) body.append(h("div", { class: "empty tiny", style: { padding: "10px" } }, "—"));
+      if (!items.length) body.append(h("div", { class: "empty tiny", style: { padding: "12px 10px" } }, "—"));
       for (const t of items) body.append(taskCard(t, navigate));
       boardEl.append(h("div", { class: "column" },
         h("div", { class: "column-head" },
@@ -54,6 +57,9 @@ export async function renderBoard(content, { state, navigate, reloadProjects }) 
           h("span", { class: "count" }, items.length)),
         body,
       ));
+    }
+    if (!boardEl.children.length) {
+      boardEl.append(h("div", { class: "empty" }, "No tasks match."));
     }
   }
 

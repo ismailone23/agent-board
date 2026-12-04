@@ -22,7 +22,9 @@ activityRoutes.get("/stats", async (c) => {
       count(*) filter (where status in ('review','validated'))::int as awaiting_review,
       count(*) filter (where status in ('claimed','in_progress'))::int as in_flight,
       count(*) filter (where status = 'ready')::int as queued,
-      count(*) filter (where status = 'failed')::int as failed
+      count(*) filter (where status = 'failed')::int as failed,
+      count(*) filter (where status = 'blocked')::int as blocked,
+      count(*) filter (where status = 'cancelled')::int as cancelled
     from tasks
   `;
   const [runs] = await sql`

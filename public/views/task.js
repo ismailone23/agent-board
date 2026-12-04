@@ -1,4 +1,4 @@
-import { api, h, clear, toast, timeAgo, pill, money, compact, STATUS_COLUMNS, STATUS_PILL, initials } from "../lib.js";
+import { api, h, clear, toast, timeAgo, pill, money, compact, modal, STATUS_COLUMNS, STATUS_PILL, initials } from "../lib.js";
 
 export async function renderTask(content, { state, navigate, id }) {
   clear(content);
@@ -14,17 +14,21 @@ export async function renderTask(content, { state, navigate, id }) {
   let { task, runs, artifacts, comments, events } = data;
 
   const header = h("div", { class: "topbar" },
-    h("button", { class: "btn sm", onclick: () => navigate("board") }, "← Board"),
     h("div", {},
+      h("button", { class: "page-back", onclick: () => navigate("board") }, "← Board"),
       h("h1", {}, task.title),
-      h("div", { class: "sub" },
-        h("span", { class: "pill" }, task.project_key), " ",
+      h("div", { class: "sub", style: { display: "flex", gap: "7px", alignItems: "center", flexWrap: "wrap", marginTop: "7px" } },
+        h("span", { class: "pill" }, task.project_key),
         h("span", { class: `pill ${STATUS_PILL[task.status] || ""}` }, task.status.replace("_", " ")),
-        " · priority ", task.priority,
-        task.agent_name ? [" · ", h("span", { class: "pill purple" }, "◈ " + task.agent_name)] : null,
+        h("span", { class: "pill" }, "priority " + task.priority),
+        task.agent_name ? h("span", { class: "pill purple" }, "◈ " + task.agent_name) : null,
+        task.pr_url ? h("a", { class: "pill blue", href: task.pr_url, target: "_blank" }, "↗ pull request") : null,
       ),
     ),
     h("div", { class: "grow" }),
+    h("div", { class: "topbar-actions" },
+      h("button", { class: "btn", onclick: () => copyPrompt(id) }, "⧉ Copy as prompt"),
+    ),
   );
 
   const grid = h("div", { class: "detail-grid" });
@@ -49,7 +53,7 @@ export async function renderTask(content, { state, navigate, id }) {
       h("div", { class: "r-main" },
         h("div", { class: "r-title" },
           h("b", {}, r.agent_name || "agent"), " · ", r.model || "—", " · ", r.harness || "—"),
-        h("div", { class: "muted tiny" },
+        h("div", { class: "r-meta" },
           timeAgo(r.started_at), " · ",
           compact(Number(r.tokens_in || 0) + Number(r.tokens_out || 0)), " tokens · ",
           money(r.cost_usd),
@@ -146,4 +150,24 @@ export async function renderTask(content, { state, navigate, id }) {
 
   grid.append(left, right);
   content.append(header, grid);
+}
+
+/** Fetch a ready-made prompt and put it on the clipboard, with a preview modal. */
+async function copyPrompt(id) {
+  try {
+    const { prompt } = await api("GET", `/tasks/${id}/prompt`);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast("Prompt copied — paste it into any agent");
+    } catch {
+      // Clipboard blocked; show it so the user can copy manually.
+      const box = h("pre", { class: "spec", style: { maxHeight: "55vh", overflow: "auto" } }, prompt);
+      const m = modal("Task prompt", box, [
+        { label: "Close", onClick: () => m.close() },
+      ]);
+      m.box.classList.add("wide");
+    }
+  } catch (err) {
+    toast(err.message, "err");
+  }
 }

@@ -234,6 +234,15 @@ if (process.env.CLEANUP !== "0") {
   try {
     process.env.DATABASE_URL ??= "postgres://factory:factory@localhost:5432/factory";
     const { sql } = await import("../src/db.ts");
+    // Events reference entities by id with no FK, so remove them explicitly —
+    // otherwise the activity feed fills with smoke-test noise.
+    await sql`
+      delete from events
+      where actor_id = ${user.id}
+         or actor_id in (select id from agents where owner_id = ${user.id})
+         or entity_id in (${project.id}, ${ctxProj.json.project.id})
+         or entity_id in (select id from skills where name like ${"smoke-skill-" + rand + "%"})
+    `;
     await sql`delete from projects where id = ${project.id}`;
     await sql`delete from projects where id = ${ctxProj.json.project.id}`;
     await sql`delete from skills where name like ${"smoke-skill-" + rand + "%"}`;

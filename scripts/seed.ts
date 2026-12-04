@@ -84,14 +84,14 @@ const tasks = [
   ["Harden CSV export against formula injection", "Escape leading =, +, -, @. Acceptance: adversarial fixtures produce inert cells.", 2, "done"],
 ];
 
-const ids: { id: string; status: string }[] = [];
+const ids: { id: string; status: string; title: string }[] = [];
 for (const [title, spec, priority, status] of tasks as [string, string, number, string][]) {
   const [t] = await sql`
     insert into tasks (project_id, title, spec, priority, status, created_by)
     values (${project.id}, ${title}, ${spec}, ${priority}, ${status}, ${userId})
     returning id, status
   `;
-  ids.push({ id: t.id, status: t.status });
+  ids.push({ id: t.id, status: t.status, title });
 }
 
 // Skills: a small, realistic registry. Two versions of code-review on purpose,
@@ -187,7 +187,56 @@ for (const t of ids.filter((x) => ["review", "done", "in_progress"].includes(x.s
   }
 }
 
-console.log(`\nSeeded ${tasks.length} tasks into DEMO.`);
+// A readable activity trail, backdated so the feed looks like a real day of work
+// instead of everything landing in the same second.
+await sql`delete from events where actor_name in ('Demo Builder', 'demo-agent')`;
+
+let minutesAgo = 60 * 26;
+const event = async (
+  actor: "user" | "agent" | "system",
+  name: string | null,
+  verb: string,
+  entityType: string,
+  entityId: string | null,
+  payload: Record<string, unknown> = {},
+) => {
+  minutesAgo -= Math.floor(Math.random() * 22) + 3;
+  await sql`
+    insert into events (ts, actor_type, actor_id, actor_name, verb, entity_type, entity_id, payload)
+    values (
+      now() - (${minutesAgo} || ' minutes')::interval,
+      ${actor}, ${actor === "user" ? userId : actor === "agent" ? agent.id : null}, ${name},
+      ${verb}, ${entityType}, ${entityId}, ${sql.json(payload as any)}
+    )
+  `;
+};
+
+await event("user", "Demo Builder", "created project", "project", project.id, { key: "DEMO" });
+await event("user", "Demo Builder", "updated project docs", "project", project.id);
+
+for (const t of ids) {
+  const title = t.title;
+  await event("user", "Demo Builder", "created task", "task", t.id, { title });
+  if (t.status === "backlog") continue;
+  await event("user", "Demo Builder", `moved task to ready`, "task", t.id, { title, to: "ready" });
+
+  if (["in_progress", "review", "done"].includes(t.status)) {
+    await event("agent", "demo-agent", "claimed task", "task", t.id, { title });
+    await event("agent", "demo-agent", "started run", "run", t.id, { title, model: "claude-sonnet-4-5" });
+    await event("agent", "demo-agent", "finished run (passed)", "run", t.id, {
+      title, tokens_in: 18400, tokens_out: 5200, cost_usd: 0.2137,
+    });
+    await event("agent", "demo-agent", "moved task to review", "task", t.id, { title, to: "review" });
+  }
+  if (t.status === "done") {
+    await event("user", "Demo Builder", "moved task to validated", "task", t.id, { title, to: "validated" });
+    await event("user", "Demo Builder", "moved task to done", "task", t.id, { title, to: "done" });
+  }
+}
+await event("user", "Demo Builder", "published skill implement@1.0.0", "skill", implementSkill?.id ?? null, { name: "implement@1.0.0" });
+await event("user", "Demo Builder", "published skill code-review@1.0.0", "skill", reviewSkill?.id ?? null, { name: "code-review@1.0.0" });
+
+console.log(`\nSeeded ${tasks.length} tasks into DEMO with an activity trail.`);
 console.log(`\n  Login:    ${email} / ${password}`);
 console.log(`  Board:    http://127.0.0.1:8787\n`);
 await sql.end();

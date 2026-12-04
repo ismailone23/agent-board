@@ -66,25 +66,16 @@ export async function renderAgents(content, { state, navigate }) {
     card.append(table);
   }
 
-  content.append(topbar,
-    card,
-    h("div", { class: "card", style: { marginTop: "16px" } },
-      h("h3", { class: "section-title" }, "Connecting an agent"),
-      h("div", { class: "spec" },
-`# 1. Register above, copy the token (shown once)
-export FACTORY_URL=http://127.0.0.1:8787
-export FACTORY_TOKEN=<token>
+  content.append(topbar, card);
 
-# 2. Poll for work
-curl -H "Authorization: Bearer $FACTORY_TOKEN" \\
-  "$FACTORY_URL/api/tasks/next"
-
-# 3. Claim it, run, report
-curl -X POST -H "Authorization: Bearer $FACTORY_TOKEN" \\
-  "$FACTORY_URL/api/tasks/<id>/claim"
-curl -X POST -H "Authorization: Bearer $FACTORY_TOKEN" -H "content-type: application/json" \\
-  -d '{"task_id":"<id>","model":"claude-sonnet-4-5","harness":"claude-code"}' \\
-  "$FACTORY_URL/api/agent/runs"`),
+  // The full walkthrough lives on Connect; keep this page about identity.
+  content.append(
+    h("div", { class: "alert info", style: { marginTop: "16px" } },
+      h("span", { class: "a-icon" }, "⚡"),
+      h("div", { class: "a-body" },
+        h("b", {}, "New to connecting an agent?"),
+        "The Connect page has copy-pasteable setup for the CLI, curl, and any harness."),
+      h("button", { class: "btn sm", onclick: () => navigate("connect") }, "Open Connect"),
     ),
   );
 }

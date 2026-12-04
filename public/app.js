@@ -6,10 +6,12 @@ import { renderFeed } from "./views/feed.js";
 import { renderStats } from "./views/stats.js";
 import { renderSkills } from "./views/skills.js";
 import { renderProjects, renderProject } from "./views/projects.js";
+import { renderHome } from "./views/home.js";
+import { renderConnect } from "./views/connect.js";
 
 const state = {
   user: null,
-  view: "board",
+  view: "home",
   projects: [],
   stream: null,
   listeners: new Set(),
@@ -22,7 +24,7 @@ const root = document.getElementById("app");
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [view, ...rest] = raw.split("/");
-  return { view: view || "board", arg: rest.join("/") || null };
+  return { view: view || "home", arg: rest.join("/") || null };
 }
 
 function navigate(view, arg) {
@@ -141,28 +143,51 @@ function renderAuth(mode = "login") {
 /* ------------------------------------------------------------------ shell */
 
 function renderShell() {
-  const nav = [
-    { key: "board", label: "Board", ico: "▦" },
-    { key: "projects", label: "Projects", ico: "◱" },
-    { key: "skills", label: "Skills", ico: "◆" },
-    { key: "agents", label: "Agents", ico: "◈" },
-    { key: "feed", label: "Activity", ico: "≋" },
-    { key: "stats", label: "Stats", ico: "◔" },
+  const navSections = [
+    {
+      label: null,
+      items: [{ key: "home", label: "Home", ico: "◉" }],
+    },
+    {
+      label: "Work",
+      items: [
+        { key: "board", label: "Board", ico: "▦", badge: "review" },
+        { key: "projects", label: "Projects", ico: "◱" },
+        { key: "skills", label: "Skills", ico: "◆" },
+      ],
+    },
+    {
+      label: "Factory",
+      items: [
+        { key: "agents", label: "Agents", ico: "◈" },
+        { key: "connect", label: "Connect", ico: "⚡" },
+        { key: "feed", label: "Activity", ico: "≋" },
+        { key: "stats", label: "Stats", ico: "◔" },
+      ],
+    },
   ];
 
   const content = h("main", { class: "main", id: "content" });
 
-  const navBtns = nav.map((n) =>
-    h("button", {
-      class: `nav-btn ${state.view === n.key ? "active" : ""}`,
-      "data-view": n.key,
-      onclick: () => navigate(n.key),
-    }, h("span", { class: "ico" }, n.ico), n.label),
-  );
+  const navEls = [];
+  for (const section of navSections) {
+    if (section.label) navEls.push(h("div", { class: "nav-section" }, section.label));
+    for (const n of section.items) {
+      navEls.push(h("button", {
+        class: `nav-btn ${state.view === n.key ? "active" : ""}`,
+        "data-view": n.key,
+        onclick: () => navigate(n.key),
+      },
+        h("span", { class: "ico" }, n.ico),
+        n.label,
+        n.badge ? h("span", { class: "badge", "data-badge": n.badge, style: { display: "none" } }, "0") : null,
+      ));
+    }
+  }
 
   const sidebar = h("aside", { class: "sidebar" },
-    h("div", { class: "brand" }, h("span", { class: "dot" }), "Factory Board"),
-    ...navBtns,
+    h("a", { class: "brand", href: "#/home" }, h("span", { class: "dot" }), "Factory Board"),
+    ...navEls,
     h("div", { class: "spacer" }),
     h("div", { class: "who" },
       h("b", {}, state.user.name),
@@ -181,6 +206,23 @@ function renderShell() {
 
   clear(root);
   root.append(h("div", { class: "app-shell" }, sidebar, content));
+  refreshBadges();
+}
+
+/** Small live counts next to nav items, so the board tells you when it needs you. */
+let badgeTimer;
+async function refreshBadges() {
+  try {
+    const { tasks } = await api("GET", "/dashboard");
+    const map = { review: tasks.needs_review };
+    for (const el of document.querySelectorAll("[data-badge]")) {
+      const n = map[el.dataset.badge] ?? 0;
+      el.textContent = String(n);
+      el.style.display = n > 0 ? "" : "none";
+    }
+  } catch { /* ignore */ }
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(refreshBadges, 18_000);
 }
 
 function setActiveNav(view) {
@@ -199,7 +241,9 @@ async function route() {
   if (!content) return;
 
   try {
-    if (view === "board") {
+    if (view === "home") {
+      await renderHome(content, { state, navigate });
+    } else if (view === "board") {
       await renderBoard(content, { state, navigate, reloadProjects: loadProjects });
     } else if (view === "task" && arg) {
       await renderTask(content, { state, navigate, id: arg });
@@ -212,12 +256,14 @@ async function route() {
     } else if (view === "project" && arg) {
       state.projectId = arg;
       await renderProject(content, { state, navigate });
+    } else if (view === "connect") {
+      await renderConnect(content, { state, navigate });
     } else if (view === "feed") {
       await renderFeed(content, { state, navigate });
     } else if (view === "stats") {
       await renderStats(content, { state, navigate });
     } else {
-      navigate("board");
+      navigate("home");
     }
   } catch (err) {
     if (err.status === 401) {

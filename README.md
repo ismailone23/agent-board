@@ -8,7 +8,7 @@ agents and humans share — so work moves from spec → PR → validated without
 copy-pasting between systems.
 
 ```
- humans ──▶ Board / Tasks / Agents / Feed / Stats
+ humans ──▶ Home / Board / Projects / Skills / Agents / Connect / Activity / Stats
                      │  (HTTP + SSE)
               Bun API server ──▶ Postgres (Docker)
                      ▲
@@ -162,34 +162,55 @@ versions are actually in use. Fetch a skill's instructions with
 The same loop in prose lives in [`skills/factory-board.md`](skills/factory-board.md) —
 hand that file to Claude Code, Codex, OpenCode, or any harness and it knows what to do.
 
+## Built to be read by AI
+
+The UI is for humans; the contract is for agents. Both are first-class.
+
+- **`GET /api/meta`** — public, unauthenticated JSON describing the workflow: every
+  status, every allowed transition, the agent loop, and the conventions. An agent that
+  only knows a URL can discover the whole board.
+- **`GET /skill.md`** — the same guide as plain Markdown, served at the root.
+- **`GET /api/tasks/:id/prompt`** — a complete, self-contained prompt for one task:
+  mission, non-goals, context docs, spec, discussion, previous attempts, and how to
+  report back. The **Copy as prompt** button on any task puts it on your clipboard, so
+  you can hand a single ticket to any agent without wiring anything up.
+- **`GET /api/dashboard`** — one round trip for the Home view: what needs a human, what
+  is in flight, what is queued, pass rate, spend, skill drift, and missing project context.
+
+The in-app **Connect** page collects the setup (token, env vars, CLI, curl) in one
+place, with each snippet copyable.
+
 ## Layout
 
 ```
 src/
   server.ts          Hono app, static UI, startup
-  db.ts              Postgres pool + migrate()
+  db.ts              Postgres pool
   migrations.ts      numbered migration runner (advisory-locked)
   auth.ts            argon2 passwords, sessions, agent tokens
   events.ts          event bus (persist + broadcast for SSE)
-  routes/            auth, projects, tasks, agents, agentApi, activity
+  routes/            auth, projects, tasks, agents, agentApi, activity,
+                     skills, meta, prompt, dashboard
 migrations/
   001_init.sql       schema, in applied order
 public/
   index.html, app.css, lib.js, app.js
-  views/             board, task, agents, feed, stats
+  views/             home, board, task, projects, skills, agents, connect, feed, stats
 scripts/
   migrate.ts         apply migrations / show status
   factory.ts         agent CLI
   seed.ts            demo data
-  smoke.ts           end-to-end API test (26 checks)
+  smoke.ts           end-to-end API test (39 checks)
 skills/
   factory-board.md   agent instructions
 ```
 
 ## API
 
-Human (session cookie): `/api/auth/*`, `/api/projects`, `/api/tasks`, `/api/agents`,
-`/api/activity`, `/api/stats`, `/api/stream` (SSE).
+Public (no auth): `/api/meta`, `/skill.md`, `/api/health`.
+
+Human (session cookie): `/api/auth/*`, `/api/projects`, `/api/tasks`, `/api/tasks/:id/prompt`,
+`/api/agents`, `/api/skills`, `/api/activity`, `/api/dashboard`, `/api/stats`, `/api/stream` (SSE).
 
 Agent (bearer token): `/api/tasks/next`, `/api/tasks/:id/claim`,
 `/api/tasks/:id/agent`, `/api/agent/runs`, `/api/agent/runs/:id/finish`,
@@ -198,7 +219,7 @@ Agent (bearer token): `/api/tasks/next`, `/api/tasks/:id/claim`,
 ## Tests
 
 ```bash
-bun run smoke     # full API loop, 26 checks
+bun run smoke     # full API loop, 39 checks (cleans up after itself)
 ```
 
 ## Notes & deliberate choices for v1
