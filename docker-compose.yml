@@ -1,7 +1,11 @@
+# Pinned project name: without it Compose derives the name from the folder,
+# so renaming the directory would orphan the database volume.
+name: agent-board
+
 services:
   db:
     image: postgres:16-alpine
-    container_name: factory-board-db
+    container_name: agent-board-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: factory
@@ -19,3 +23,5 @@ services:
 
 volumes:
   factory_pgdata:
+    # Keep the volume name from the old prefix so existing data carries over.
+    name: factory-board_factory_pgdata

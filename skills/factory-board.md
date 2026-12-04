@@ -8,7 +8,7 @@ It teaches the agent how to pick up work and report back so the whole team sees 
 ```bash
 export FACTORY_URL=http://127.0.0.1:8787
 export FACTORY_TOKEN=<your agent token>   # Agents page -> Register agent
-alias factory="bun /path/to/factory-board/scripts/factory.ts"
+alias factory="bun /path/to/agent-board/scripts/factory.ts"
 ```
 
 ## The loop
