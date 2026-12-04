@@ -159,4 +159,19 @@ console.log(
     ? "\n\x1b[32mAll checks passed.\x1b[0m\n"
     : `\n\x1b[31m${failures} check(s) failed.\x1b[0m\n`,
 );
+
+// Tidy up unless told otherwise: the test leaves a user/project/agent behind.
+if (process.env.CLEANUP !== "0") {
+  try {
+    process.env.DATABASE_URL ??= "postgres://factory:factory@localhost:5432/factory";
+    const { sql } = await import("../src/db.ts");
+    await sql`delete from projects where id = ${project.id}`;
+    await sql`delete from agents where owner_id = ${user.id}`;
+    await sql`delete from users where id = ${user.id}`;
+    await sql.end();
+  } catch (err) {
+    console.log("(cleanup skipped:", String(err), ")");
+  }
+}
+
 process.exit(failures === 0 ? 0 : 1);

@@ -30,6 +30,8 @@ activityRoutes.get("/stats", async (c) => {
       count(*)::int as total,
       count(*) filter (where status = 'passed')::int as passed,
       count(*) filter (where status = 'failed')::int as failed,
+      count(*) filter (where status = 'running')::int as running,
+      count(*) filter (where status = 'cancelled')::int as cancelled,
       coalesce(sum(cost_usd), 0) as cost_usd,
       coalesce(sum(tokens_in + tokens_out), 0)::bigint as tokens
     from runs
@@ -45,8 +47,7 @@ activityRoutes.get("/stats", async (c) => {
     group by a.id, a.name order by runs desc limit 10
   `;
   const passRate = runs.total > 0 ? Math.round((runs.passed / runs.total) * 100) : 0;
-  return c.json({ tasks, runs: { ...runs, pass_rate: passRate }, agents, byAgent });
-});
+  return c.json({ tasks, runs: { ...runs, pass_rate: passRate }, agents, byAgent });});
 
 /** Server-sent events: the live factory floor. */
 activityRoutes.get("/stream", async (c) => {

@@ -10,6 +10,7 @@
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d db",
     "seed": "bun scripts/seed.ts",
+    "smoke": "bun scripts/smoke.ts",
     "agent": "bun scripts/factory.ts"
   },
   "devDependencies": {

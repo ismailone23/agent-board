@@ -20,7 +20,8 @@ export async function renderStats(content, { state }) {
 
   const runStats = h("div", { class: "stat-grid" },
     stat("Runs", s.runs.total, `${s.agents.active}/${s.agents.total} agents online`),
-    stat("Pass rate", `${s.runs.pass_rate}%`, `${s.runs.passed} passed / ${s.runs.failed} failed`),
+    stat("Pass rate", `${s.runs.pass_rate}%`,
+      `${s.runs.passed} passed · ${s.runs.failed} failed${s.runs.cancelled ? ` · ${s.runs.cancelled} cancelled` : ""}`),
     stat("Tokens", compact(s.runs.tokens), "in + out"),
     stat("Total spend", money(s.runs.cost_usd), "all runs"),
   );
