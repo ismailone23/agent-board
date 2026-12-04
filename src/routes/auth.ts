@@ -8,6 +8,7 @@ import {
   hashPassword,
   readCookie,
   sessionCookie,
+  userFromToken,
   verifyPassword,
 } from "../auth.ts";
 import type { User } from "../auth.ts";
@@ -62,7 +63,11 @@ authRoutes.post("/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-authRoutes.get("/me", requireUser, (c) => c.json({ user: c.get("user") }));
+authRoutes.get("/me", async (c) => {
+  // Not an error when logged out; return null so the client boots cleanly.
+  const user = await userFromToken(readCookie(c.req.header("cookie"), "fb_session"));
+  return c.json({ user: user ?? null });
+});
 
 authRoutes.get("/users", requireUser, async (c) => {
   const users = await sql<User[]>`select id, email, name, role, created_at from users order by name`;

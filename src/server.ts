@@ -23,6 +23,19 @@ app.route("/api/agents", agentRoutes);
 app.route("/api/agent", agentApi);
 app.route("/api", activityRoutes);
 
+// Static UI. Anything that is not an API call falls back to index.html so
+// hash-routing views deep-link cleanly.
+const publicDir = new URL("../public/", import.meta.url);
+
+app.get("/*", async (c) => {
+  const path = c.req.path === "/" ? "index.html" : c.req.path.slice(1);
+  const file = Bun.file(new URL(path, publicDir));
+  if (await file.exists()) return new Response(file);
+  return new Response(Bun.file(new URL("index.html", publicDir)), {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+});
+
 app.notFound((c) => c.json({ error: "not found" }, 404));
 app.onError((err, c) => {
   console.error(err);
