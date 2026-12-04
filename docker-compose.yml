@@ -4,7 +4,10 @@ name: agent-board
 
 services:
   db:
-    image: postgres:16-alpine
+    # Postgres 18 moved PGDATA to /var/lib/postgresql/<major>/docker and mounts
+    # the volume at /var/lib/postgresql. Mounting /var/lib/postgresql/data here
+    # would silently start an empty cluster.
+    image: postgres:18-alpine
     container_name: agent-board-db
     restart: unless-stopped
     environment:
@@ -14,7 +17,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - factory_pgdata:/var/lib/postgresql/data
+      - factory_pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U factory -d factory"]
       interval: 3s
@@ -23,5 +26,6 @@ services:
 
 volumes:
   factory_pgdata:
-    # Keep the volume name from the old prefix so existing data carries over.
-    name: factory-board_factory_pgdata
+    # New volume for the 18 cluster; the old 16 volume
+    # (factory-board_factory_pgdata) is left in place for rollback.
+    name: agent-board_pg18data

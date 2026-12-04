@@ -17,8 +17,10 @@ copy-pasting between systems.
 
 ## Quick start
 
+Requires Docker and [Bun](https://bun.sh).
+
 ```bash
-# 1. Postgres in Docker
+# 1. Postgres 18 in Docker
 docker compose up -d db
 
 # 2. Config
@@ -33,6 +35,29 @@ bun run seed
 ```
 
 First account you register becomes the workspace admin.
+
+### Upgrading from Postgres 16
+
+Postgres 18 moved `PGDATA` to `/var/lib/postgresql/<major>/docker` and mounts the
+volume at `/var/lib/postgresql`. The compose file already reflects this, and a 16
+cluster cannot be opened by 18 — so the upgrade path is dump → new volume → restore:
+
+```bash
+# 1. Back up on the old cluster
+docker compose exec -T db pg_dump -U factory -d factory -Fc > backup.dump
+
+# 2. Point compose at postgres:18-alpine (already done) and start a fresh volume
+docker compose down
+docker compose up -d db
+
+# 3. Let the app create the schema, then restore data
+bun src/server.ts          # in one shell; Ctrl-C after it prints "listening"
+docker compose exec -T db psql -U factory -d factory -c \
+  "truncate table events, artifacts, comments, runs, tasks, agents, sessions, projects, users restart identity cascade"
+docker compose exec -T db pg_restore -U factory -d factory --data-only --no-owner --disable-triggers < backup.dump
+```
+
+The old 16 volume is left in place for rollback until you delete it.
 
 ## How it works
 
