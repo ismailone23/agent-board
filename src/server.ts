@@ -11,6 +11,7 @@ import { activityRoutes } from "./routes/activity.ts";
 import { metaRoutes } from "./routes/meta.ts";
 import { promptRoutes } from "./routes/prompt.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
+import { draftRoutes } from "./routes/draft.ts";
 
 const app = new Hono();
 app.use("*", logger());
@@ -28,6 +29,7 @@ app.route("/api/tasks", taskRoutes);
 app.route("/api/tasks", promptRoutes);
 app.route("/api/agents", agentRoutes);
 app.route("/api/skills", skillRoutes);
+app.route("/api/drafts", draftRoutes);
 app.route("/api/agent", agentApi);
 app.route("/api", activityRoutes);
 app.route("/api", dashboardRoutes);

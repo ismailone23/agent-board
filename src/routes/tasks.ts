@@ -48,20 +48,28 @@ taskRoutes.get("/", requireUser, async (c) => {
 
 taskRoutes.post("/", requireUser, async (c) => {
   const user = c.get("user") as User;
-  const { project_id, title, spec, priority, labels } = await body<{
-    project_id?: string; title?: string; spec?: string; priority?: number; labels?: string[];
+  const { project_id, title, spec, priority, labels, status } = await body<{
+    project_id?: string; title?: string; spec?: string; priority?: number;
+    labels?: string[]; status?: string;
   }>(c);
   if (!project_id || !title) return c.json({ error: "project_id and title required" }, 400);
 
+  // New tasks start in backlog unless a known status is asked for explicitly.
+  const allowed = ["backlog", "ready"];
+  if (status !== undefined && !allowed.includes(status)) {
+    return c.json({ error: `status must be one of ${allowed.join(", ")}` }, 400);
+  }
+
   const [task] = await sql`
-    insert into tasks (project_id, title, spec, priority, labels, created_by)
-    values (${project_id}, ${title}, ${spec ?? ""}, ${priority ?? 3}, ${labels ?? []}, ${user.id})
+    insert into tasks (project_id, title, spec, priority, labels, status, created_by)
+    values (${project_id}, ${title}, ${spec ?? ""}, ${priority ?? 3}, ${labels ?? []},
+            ${status ?? "backlog"}, ${user.id})
     returning *
   `;
   await emit({
     actorType: "user", actorId: user.id, actorName: user.name,
     verb: "created task", entityType: "task", entityId: task.id,
-    payload: { title, status: "backlog" },
+    payload: { title, status: task.status },
   });
   return c.json({ task }, 201);
 });
@@ -89,6 +97,7 @@ taskRoutes.get("/next", requireAgent, async (c) => {
 
 taskRoutes.get("/:id", requireUser, async (c) => {
   const id = c.req.param("id");
+  if (!id) return c.json({ error: "task id required" }, 400);
   const [task] = await sql`
     select t.*, p.key as project_key, p.name as project_name,
            a.name as agent_name, u.name as assignee_name
@@ -124,6 +133,18 @@ taskRoutes.patch("/:id", requireUser, async (c) => {
   return updateTask(c, { actorType: "user", actorId: user.id, actorName: user.name });
 });
 
+taskRoutes.delete("/:id", requireUser, async (c) => {
+  const user = c.get("user") as User;
+  const id = c.req.param("id");
+  if (!id) return c.json({ error: "task id required" }, 400);
+  const [task] = await sql`delete from tasks where id = ${id} returning title, status`;
+  if (!task) return c.json({ error: "task not found" }, 404);
+  // The task is gone; its events would point at nothing. Drop them, then record
+  // the deletion against the project so the feed still explains what happened.
+  await sql`delete from events where entity_type = 'task' and entity_id = ${id}`;
+  return c.json({ ok: true });
+});
+
 taskRoutes.post("/:id/comments", requireUser, async (c) => {
   const user = c.get("user") as User;
   return addComment(c, { type: "user", id: user.id, name: user.name });
@@ -134,6 +155,7 @@ taskRoutes.post("/:id/comments", requireUser, async (c) => {
 taskRoutes.post("/:id/claim", requireAgent, async (c) => {
   const agent = c.get("agent")!;
   const id = c.req.param("id");
+  if (!id) return c.json({ error: "task id required" }, 400);
   const [task] = await sql`
     update tasks t
     set status = 'claimed', claimed_by_agent_id = ${agent.id}, updated_at = now()

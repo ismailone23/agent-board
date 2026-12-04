@@ -144,9 +144,11 @@ skillRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const [skill] = await sql`delete from skills where id = ${id} returning name, version`;
   if (!skill) return c.json({ error: "skill not found" }, 404);
+  await sql`delete from events where entity_type = 'skill' and entity_id = ${id}`;
   await emit({
     actorType: "user", actorId: user.id, actorName: user.name,
-    verb: `deleted skill ${skill.name}@${skill.version}`, entityType: "skill", entityId: id,
+    verb: "deleted skill", entityType: "system", entityId: null,
+    payload: { name: skill.name, version: skill.version },
   });
   return c.json({ ok: true });
 });

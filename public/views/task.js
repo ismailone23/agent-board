@@ -1,4 +1,4 @@
-import { api, h, clear, toast, timeAgo, pill, money, compact, modal, STATUS_COLUMNS, STATUS_PILL, initials } from "../lib.js";
+import { api, h, clear, toast, timeAgo, pill, money, compact, modal, confirmDialog, STATUS_COLUMNS, STATUS_PILL, initials } from "../lib.js";
 
 export async function renderTask(content, { state, navigate, id }) {
   clear(content);
@@ -105,7 +105,26 @@ export async function renderTask(content, { state, navigate, id }) {
       h("label", { class: "field" }, h("span", {}, "Status"), statusSel),
       h("label", { class: "field" }, h("span", {}, "Branch"), branchInput),
       h("label", { class: "field" }, h("span", {}, "PR URL"), prInput),
-      saveBtn,
+      h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } },
+        saveBtn,
+        h("button", {
+          class: "btn danger",
+          title: "Delete this task for good",
+          onclick: async () => {
+            const sure = await confirmDialog({
+              title: "Delete this task?",
+              body: `"${task.title}" and its runs, comments and history will be removed. This cannot be undone. To keep the record, move it to Cancelled instead.`,
+              confirmLabel: "Delete task",
+              cancelLabel: "Keep it",
+            });
+            if (!sure) return;
+            try {
+              await api("DELETE", `/tasks/${id}`);
+              toast("Task deleted");
+              navigate("board");
+            } catch (err) { toast(err.message, "err"); }
+          },
+        }, "Delete task")),
     ),
   );
 

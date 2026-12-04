@@ -4,6 +4,8 @@
  *
  *   bun scripts/smoke.ts            # expects API on localhost:8787
  */
+export {}; // module scope: top-level await + no global collisions
+
 const BASE = process.env.BASE ?? "http://127.0.0.1:8787";
 
 let cookie = "";
@@ -156,7 +158,7 @@ ok("duplicate skill version rejected", dupe.status === 409, dupe.json);
 
 const drift = await call("GET", "/api/skills/drift");
 ok("drift report sees both versions",
-  (drift.json?.drift ?? []).some((d) => d.name === `smoke-skill-${rand}` && d.versions === 2),
+  (drift.json?.drift ?? []).some((d: any) => d.name === `smoke-skill-${rand}` && d.versions === 2),
   drift.json?.drift);
 
 const patchSkill = await call("PATCH", `/api/skills/${skill2.json.skill.id}`, { status: "certified" });
@@ -180,7 +182,7 @@ const run2 = await call("POST", "/api/agent/runs", {
 ok("run accepts skill refs", run2.status === 201, run2.json);
 
 const listed = await call("GET", `/api/skills?q=smoke-skill-${rand}`);
-const v1 = (listed.json?.skills ?? []).find((s) => s.version === "1.0.0");
+const v1 = (listed.json?.skills ?? []).find((s: any) => s.version === "1.0.0");
 ok("skill usage attributed to run", v1?.usage_count >= 1, v1?.usage_count);
 
 const unknownDropped = run2.json?.skills?.length === 1;
@@ -207,7 +209,63 @@ const patchedProj = await call("PATCH", `/api/projects/${ctxProj.json.project.id
 ok("project docs are editable", patchedProj.json?.project?.docs?.testing === "vitest" &&
   patchedProj.json?.project?.out_of_scope?.length === 1, patchedProj.json?.project);
 
-// 20. Unauthorized access blocked (drop the session cookie first)
+// 20. Deletes: task, skill and project, and no orphaned events left behind.
+const delTask = await call("POST", "/api/tasks", {
+  project_id: ctxProj.json.project.id, title: "Delete me", priority: 3,
+});
+ok("temp task created", delTask.status === 201, delTask.json);
+const delRes = await call("DELETE", `/api/tasks/${delTask.json.task.id}`);
+ok("task deleted", delRes.status === 200 && delRes.json?.ok === true, delRes.json);
+const goneTask = await call("GET", `/api/tasks/${delTask.json.task.id}`);
+ok("deleted task is gone", goneTask.status === 404, goneTask.status);
+
+// Deleting a skill drops its usage attribution without breaking the run.
+const delSkill = await call("POST", "/api/skills", {
+  name: `smoke-del-${rand}`, version: "1.0.0", status: "draft",
+});
+const delSkillRes = await call("DELETE", `/api/skills/${delSkill.json.skill.id}`);
+ok("skill deleted", delSkillRes.status === 200, delSkillRes.json);
+const goneSkill = await call("GET", `/api/skills/${delSkill.json.skill.id}`);
+ok("deleted skill is gone", goneSkill.status === 404, goneSkill.status);
+
+// Deleting a project cascades tasks but must not leave events pointing at nothing.
+const delProj = await call("POST", "/api/projects", { key: `X${rand.slice(0, 2).toUpperCase()}`, name: "Doomed" });
+await call("POST", "/api/tasks", { project_id: delProj.json.project.id, title: "Doomed task" });
+const delProjRes = await call("DELETE", `/api/projects/${delProj.json.project.id}`);
+ok("project deleted", delProjRes.status === 200, delProjRes.json);
+const goneProj = await call("GET", `/api/projects/${delProj.json.project.id}`);
+ok("deleted project is gone", goneProj.status === 404, goneProj.status);
+
+const actAfter = await call("GET", "/api/activity?limit=200");
+const dangling = (actAfter.json?.events ?? []).filter((e: any) =>
+  e.entity_type === "project" && e.entity_id === delProj.json.project.id);
+ok("no events left pointing at the deleted project", dangling.length === 0, dangling.length);
+
+// 21. AI drafts: project context and task spec
+const draftMeta = await call("GET", "/api/drafts/meta");
+ok("draft meta reports a provider field", "provider" in (draftMeta.json ?? {}), draftMeta.json);
+
+const projDraft = await call("POST", "/api/drafts", {
+  name: "Smoke Payments", description: "Move money safely",
+});
+ok("project draft returns mission, non-goals and docs",
+  projDraft.status === 200 &&
+  typeof projDraft.json?.draft?.mission === "string" &&
+  projDraft.json.draft.out_of_scope.length > 0 &&
+  Object.keys(projDraft.json.draft.docs ?? {}).length >= 5,
+  projDraft.json?.source);
+
+const taskDraft = await call("POST", "/api/drafts/task", {
+  project_id: project.id, title: "Make refunds idempotent",
+});
+ok("task draft returns a spec grounded in the project",
+  taskDraft.status === 200 && String(taskDraft.json?.draft?.spec ?? "").length > 20,
+  taskDraft.json?.source);
+
+const noName = await call("POST", "/api/drafts", { description: "no name" });
+ok("project draft requires a name", noName.status === 400, noName.status);
+
+// 22. Unauthorized access blocked (drop the session cookie first)
 const savedCookie = cookie;
 cookie = "";
 const noAuth = await call("GET", "/api/tasks");

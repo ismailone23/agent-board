@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+export {}; // module scope: top-level await + no global collisions
 /**
  * factory — a tiny CLI any coding agent or script can use to work the board.
  *

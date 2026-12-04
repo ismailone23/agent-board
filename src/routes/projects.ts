@@ -109,10 +109,19 @@ projectRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const [project] = await sql`delete from projects where id = ${id} returning key, name`;
   if (!project) return c.json({ error: "project not found" }, 404);
+  // Tasks, runs, comments and skills cascade, but events do not — clear the
+  // rows the feed would otherwise point at.
+  await sql`
+    delete from events
+    where (entity_type = 'project' and entity_id = ${id})
+       or (entity_type = 'task' and entity_id not in (select id from tasks))
+       or (entity_type = 'run' and entity_id not in (select id from runs))
+       or (entity_type = 'skill' and entity_id not in (select id from skills))
+  `;
   await emit({
     actorType: "user", actorId: user.id, actorName: user.name,
-    verb: "deleted project", entityType: "project", entityId: id,
-    payload: { key: project.key },
+    verb: "deleted project", entityType: "system", entityId: null,
+    payload: { key: project.key, name: project.name },
   });
   return c.json({ ok: true });
 });

@@ -1,4 +1,4 @@
-import { api, h, clear, toast, modal, timeAgo, money } from "../lib.js";
+import { api, h, clear, toast, modal, confirmDialog, timeAgo, money } from "../lib.js";
 
 export async function renderAgents(content, { state, navigate }) {
   clear(content);
@@ -51,7 +51,13 @@ export async function renderAgents(content, { state, navigate }) {
           h("button", {
             class: "btn sm danger",
             onclick: async () => {
-              if (!confirm(`Revoke "${a.name}"? Its token stops working immediately.`)) return;
+              const sure = await confirmDialog({
+                title: `Revoke ${a.name}?`,
+                body: "Its token stops working immediately. Runs it already made stay on the board. You can register a new agent afterwards.",
+                confirmLabel: "Revoke agent",
+                cancelLabel: "Keep it",
+              });
+              if (!sure) return;
               try {
                 await api("DELETE", `/agents/${a.id}`);
                 toast("Agent revoked");

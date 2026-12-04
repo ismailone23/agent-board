@@ -79,16 +79,64 @@ export function compact(n) {
 
 export function modal(title, content, actions = []) {
   const backdrop = h("div", { class: "modal-backdrop" });
-  const box = h("div", { class: "modal" }, h("h2", {}, title), content);
+  const box = h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title },
+    h("h2", {}, title), content);
   if (actions.length) {
     box.append(h("div", { class: "modal-actions" },
       actions.map((a) => h("button", { class: `btn ${a.kind || ""}`, onclick: a.onClick }, a.label)),
     ));
   }
   backdrop.append(box);
-  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) backdrop.remove(); });
+
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    if (e.key === "Tab") {
+      // Keep focus inside the dialog while it is open.
+      const f = box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
+  function close() {
+    document.removeEventListener("keydown", onKey);
+    backdrop.remove();
+  }
+
+  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+  document.addEventListener("keydown", onKey);
   document.body.append(backdrop);
-  return { close: () => backdrop.remove(), box };
+  // Focus the first control so keyboard users land inside the dialog.
+  requestAnimationFrame(() => {
+    const el = box.querySelector("input, textarea, select, button");
+    el?.focus();
+  });
+  return { close, box, backdrop };
+}
+
+/**
+ * Destructive confirmation. Returns true only when the person confirms.
+ * Wording follows the action: say exactly what will be lost.
+ */
+export function confirmDialog({ title, body, confirmLabel = "Delete", cancelLabel = "Keep it" }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const m = modal(title, h("p", { class: "confirm-body" }, body), [
+      { label: cancelLabel, onClick: () => { answered = true; m.close(); resolve(false); } },
+      {
+        label: confirmLabel,
+        kind: "danger",
+        onClick: () => { answered = true; m.close(); resolve(true); },
+      },
+    ]);
+    // Closing by Escape or backdrop counts as cancel.
+    const prev = m.close;
+    m.close = () => { prev(); if (!answered) resolve(false); };
+    const esc = (e) => { if (e.key === "Escape") { document.removeEventListener("keydown", esc); } };
+    document.addEventListener("keydown", esc);
+    requestAnimationFrame(() => m.box.querySelector(".btn.danger")?.focus());
+  });
 }
 
 export const STATUS_COLUMNS = [

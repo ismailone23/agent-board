@@ -176,6 +176,10 @@ The UI is for humans; the contract is for agents. Both are first-class.
   you can hand a single ticket to any agent without wiring anything up.
 - **`GET /api/dashboard`** — one round trip for the Home view: what needs a human, what
   is in flight, what is queued, pass rate, spend, skill drift, and missing project context.
+- **`POST /api/drafts`** and **`POST /api/drafts/task`** — draft a project's context or a
+  task's spec. Set `OPENAI_API_KEY` (optionally `OPENAI_BASE_URL` / `OPENAI_MODEL`) or
+  `ANTHROPIC_API_KEY` to generate them with a model. With no key configured the endpoints
+  return a structured starter draft instead, so the buttons in the UI always do something.
 
 The in-app **Connect** page collects the setup (token, env vars, CLI, curl) in one
 place, with each snippet copyable.

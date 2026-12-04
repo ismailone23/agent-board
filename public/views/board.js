@@ -121,10 +121,31 @@ function openNewTask(state, reloadProjects, done) {
     h("option", { value: "1" }, "Urgent"), h("option", { value: "2" }, "High"),
     h("option", { value: "3", selected: true }, "Normal"), h("option", { value: "4" }, "Low"));
 
+  const draftBtn = h("button", { class: "btn sm", type: "button" }, "Draft spec");
+  draftBtn.onclick = async () => {
+    if (!title.value.trim()) { toast("Write a title first", "err"); title.focus(); return; }
+    const label = draftBtn.textContent;
+    draftBtn.disabled = true; draftBtn.textContent = "Drafting…";
+    try {
+      const projectId = projectSel.value;
+      const { draft, source } = await api("POST", "/drafts/task", {
+        project_id: projectId,
+        title: title.value.trim(),
+      });
+      if (!spec.value.trim()) spec.value = draft.spec || "";
+      if (!title.value.trim() && draft.title) title.value = draft.title;
+      toast(source === "model" ? "Spec drafted — review it" : "Starter spec added — edit it");
+    } catch (err) { toast(err.message, "err"); }
+    finally { draftBtn.disabled = false; draftBtn.textContent = label; }
+  };
+
   const form = h("div", {},
     h("label", { class: "field" }, h("span", {}, "Project"), projectSel),
     h("label", { class: "field" }, h("span", {}, "Title"), title),
-    h("label", { class: "field" }, h("span", {}, "Spec"), spec),
+    h("label", { class: "field" },
+      h("span", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } },
+        "Spec", draftBtn),
+      spec),
     h("label", { class: "field" }, h("span", {}, "Priority"), priority),
   );
 

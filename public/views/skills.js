@@ -1,4 +1,4 @@
-import { api, h, clear, toast, modal, timeAgo } from "../lib.js";
+import { api, h, clear, toast, modal, confirmDialog, timeAgo } from "../lib.js";
 
 const STATUS_PILL = { draft: "", certified: "green", deprecated: "red" };
 
@@ -75,6 +75,30 @@ export async function renderSkills(content, { state, navigate }) {
                 },
               }, s.status === "certified" ? "Deprecate" : "Certify")
             : null,
+          " ",
+          h("button", {
+            class: "btn sm danger",
+            title: s.usage_count > 0
+              ? `Used by ${s.usage_count} run(s). Deleting removes that attribution.`
+              : "Delete this version",
+            onclick: async () => {
+              const inUse = s.usage_count > 0
+                ? ` ${s.usage_count} run(s) will lose their record of having used it.`
+                : "";
+              const sure = await confirmDialog({
+                title: `Delete ${s.name}@${s.version}?`,
+                body: `The instructions are removed permanently.${inUse} To keep the history, deprecate it instead.`,
+                confirmLabel: "Delete skill",
+                cancelLabel: "Keep it",
+              });
+              if (!sure) return;
+              try {
+                await api("DELETE", `/skills/${s.id}`);
+                toast(`${s.name}@${s.version} deleted`);
+                renderSkills(content, { state, navigate });
+              } catch (err) { toast(err.message, "err"); }
+            },
+          }, "Delete"),
         ),
       ));
     }
