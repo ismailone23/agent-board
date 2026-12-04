@@ -16,9 +16,31 @@ import { draftRoutes } from "./routes/draft.ts";
 const app = new Hono();
 app.use("*", logger());
 
+/**
+ * Build stamp shown in the sidebar and returned on every static asset.
+ * Bump-free: derived from the running process start, so "am I on the new
+ * build?" is answerable from the page instead of guessing at the cache.
+ */
+const APP_VERSION = process.env.APP_VERSION
+  ?? new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12);
+
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  svg: "image/svg+xml",
+  png: "image/png",
+  ico: "image/x-icon",
+  md: "text/markdown; charset=utf-8",
+};
+function contentType(path: string): string {
+  return TYPES[path.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+}
+
 app.get("/api/health", async (c) => {
   const [row] = await sql`select 1 as ok, now() as at`;
-  return c.json({ ok: true, db: row.ok === 1, at: row.at });
+  return c.json({ ok: true, db: row.ok === 1, at: row.at, version: APP_VERSION });
 });
 
 app.route("/api/auth", authRoutes);
@@ -47,12 +69,26 @@ app.get("/skill.md", async (c) => {
 // hash-routing views deep-link cleanly.
 const publicDir = new URL("../public/", import.meta.url);
 
+/**
+ * Static assets are served with `cache-control: no-cache` so the browser always
+ * revalidates. Without it, Chrome applies heuristic caching to these module
+ * files and keeps running old JS after a deploy — the app looks unchanged.
+ */
+const NO_CACHE = {
+  "cache-control": "no-cache, must-revalidate",
+  "x-factory-version": APP_VERSION,
+};
+
 app.get("/*", async (c) => {
   const path = c.req.path === "/" ? "index.html" : c.req.path.slice(1);
   const file = Bun.file(new URL(path, publicDir));
-  if (await file.exists()) return new Response(file);
+  if (await file.exists()) {
+    return new Response(file, {
+      headers: { ...NO_CACHE, "content-type": contentType(path) },
+    });
+  }
   return new Response(Bun.file(new URL("index.html", publicDir)), {
-    headers: { "content-type": "text/html; charset=utf-8" },
+    headers: { ...NO_CACHE, "content-type": "text/html; charset=utf-8" },
   });
 });
 

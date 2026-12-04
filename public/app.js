@@ -15,6 +15,7 @@ const state = {
   projects: [],
   stream: null,
   listeners: new Set(),
+  build: "",
 };
 
 const root = document.getElementById("app");
@@ -45,10 +46,19 @@ async function boot() {
     renderAuth();
     return;
   }
+  await loadBuild();
   await loadProjects();
   renderShell();
   connectStream();
   route();
+}
+
+/** Read the build stamp so the sidebar can show which version is running. */
+async function loadBuild() {
+  try {
+    const health = await fetch("/api/health").then((r) => r.json());
+    state.build = health.version ?? "";
+  } catch { /* cosmetic only */ }
 }
 
 async function loadProjects() {
@@ -106,6 +116,7 @@ function renderAuth(mode = "login") {
         : { email: email.value, name: name.value, password: password.value };
       const { user } = await api("POST", path, body);
       state.user = user;
+      await loadBuild();
       await loadProjects();
       renderShell();
       connectStream();
@@ -201,6 +212,9 @@ function renderShell() {
           renderAuth();
         },
       }, "sign out"),
+      // Show the running build so a stale cached page is obvious, not mysterious.
+      h("div", { class: "build-tag", "data-build": state.build || "" },
+        state.build ? `build ${state.build}` : ""),
     ),
   );
 
