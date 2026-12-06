@@ -71,6 +71,17 @@ a:hover { text-decoration: underline; }
   min-height: 100vh;
 }
 
+/*
+ * Dense displays. This layout is absolute-sized, so on a 2560px-wide panel the
+ * UI renders at laptop scale and reads as tiny with a wide dead margin. Scaling
+ * the whole shell keeps every proportion intact and makes text legible.
+ *
+ * `zoom` is used rather than `transform` because it keeps the grid, sticky
+ * sidebar and scrolling behaviour intact. The catch is that `100vh` inside a
+ * zoomed element still resolves against the unzoomed viewport, so the shell's
+ * min-height has to be divided by the scale or the page grows a phantom
+ * scroll region. Both are driven by --ui-scale so they cannot drift apart.
+ */
 .sidebar {
   border-right: 1px solid var(--border);
   background: var(--bg-elevated);
@@ -155,7 +166,7 @@ a:hover { text-decoration: underline; }
 }
 .who b { color: var(--text); display: block; font-size: 13px; margin-bottom: 2px; }
 
-.main { padding: 24px 30px 80px; min-width: 0; max-width: 1600px; }
+.main { padding: 24px 30px 40px; min-width: 0; max-width: 1800px; }
 
 /* ================================================================ header */
 
@@ -271,6 +282,18 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
 .card.tight { padding: 14px; }
 .card.flush { padding: 0; overflow: hidden; }
 
+/* Responsive card grid: cards stay a readable width and the count follows the
+   space available, instead of one card stretching the full window. */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 400px) {
+  .card-grid { grid-template-columns: 1fr; }
+}
+
 .section-title {
   font-size: 11.5px;
   text-transform: uppercase;
@@ -384,9 +407,17 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
+.dash-grid > div { display: flex; flex-direction: column; gap: 14px; }
+.dash-grid > div > .card { margin-bottom: 0 !important; }
+/* Let the final card in each column absorb leftover height so the page fills
+   the screen instead of stopping mid-air on a tall display. */
+.dash-grid > div > .card:last-child { flex: 1; }
 @media (max-width: 1100px) { .dash-grid { grid-template-columns: 1fr; } }
+
+/* On large screens the two columns should fill the width, not huddle left. */
+@media (min-width: 1500px) { .dash-grid { gap: 22px; } }
 
 /* ================================================================ board */
 
@@ -395,15 +426,22 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
   grid-auto-flow: column;
   grid-auto-columns: minmax(220px, 1fr);
   gap: 13px;
-  align-items: start;
+  align-items: stretch;
   overflow-x: auto;
   padding-bottom: 16px;
+  /* Fill the window so the board reads as a workspace rather than a strip of
+     cards floating in empty space. 100vh inside a zoomed subtree resolves
+     against the unzoomed viewport, so it is divided by the same scale. */
+  min-height: calc(100vh / var(--ui-scale, 1) - 190px);
 }
+@media (max-width: 860px) { .board { min-height: 0; } }
 .column {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   min-height: 140px;
+  display: flex;
+  flex-direction: column;
 }
 .column-head {
   display: flex;
@@ -429,7 +467,7 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
   border-radius: 20px;
   color: var(--muted);
 }
-.column-body { padding: 9px; display: flex; flex-direction: column; gap: 9px; min-height: 70px; }
+.column-body { padding: 9px; display: flex; flex-direction: column; gap: 9px; min-height: 70px; flex: 1; }
 
 .task-card {
   background: var(--panel);
@@ -458,11 +496,18 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
 
 .detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
+  /* Slightly uneven split: reading column on the left, facts panel on the
+     right. The total is capped so prose never runs past roughly 80 characters
+     a line, which is what makes long specs and missions hard to follow. */
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.62fr);
   gap: 20px;
   align-items: start;
+  max-width: 1040px;
 }
-@media (max-width: 1100px) { .detail-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .detail-grid { grid-template-columns: 1fr; max-width: none; } }
+/* Inside the reading column the card is the measure, so prose fills it rather
+   than sitting in a wide card as a narrow, ragged box. */
+.detail-grid > div:first-child .spec { max-width: none; }
 
 .spec {
   white-space: pre-wrap;
@@ -475,6 +520,8 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
   padding: 13px 15px;
   font-family: var(--mono);
   overflow-x: auto;
+  /* Fallback cap for specs outside the reading column (task pages, prompts). */
+  max-width: 78ch;
 }
 
 .run-row {
@@ -514,6 +561,9 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
 /* ================================================================ table */
 
 .table { width: 100%; border-collapse: collapse; }
+/* Wide tables scroll inside their card instead of pushing the page sideways. */
+.table-scroll { overflow-x: auto; margin: 0 -18px; padding: 0 18px; }
+@media (min-width: 521px) { .table-scroll .table { min-width: 620px; } }
 .table th, .table td {
   text-align: left;
   padding: 11px 12px;
@@ -831,3 +881,65 @@ label.field .hint { display: block; font-size: 11.5px; color: var(--faint); marg
   letter-spacing: .02em;
 }
 @media (max-width: 860px) { .build-tag { display: none; } }
+
+/* Project health rows on the dashboard. */
+.proj-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.proj-row:last-child { border-bottom: 0; }
+.proj-row:hover .proj-name { color: var(--accent); }
+.proj-main { flex: 1; min-width: 0; }
+.proj-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+.proj-name { font-weight: 650; font-size: 13px; transition: color .12s; }
+.proj-bar {
+  height: 5px;
+  background: var(--panel-2);
+  border-radius: 3px;
+  overflow: hidden;
+  max-width: 340px;
+}
+.proj-fill { height: 100%; background: var(--green); border-radius: 3px; }
+.proj-stat { text-align: right; min-width: 58px; }
+.proj-stat b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+.proj-stat span { font-size: 10.5px; color: var(--faint); }
+
+/* ======================================================== large displays
+ *
+ * This layout is absolute-sized, so on a 2560px panel it renders at laptop
+ * scale: a 1800px column stranded in a wide dead margin. That reads as broken,
+ * not spacious. `zoom` scales every absolute size at once and keeps the grid,
+ * sticky sidebar and scrolling intact.
+ *
+ * Two values must be divided by the same factor, because 100vh inside a zoomed
+ * subtree still resolves against the unzoomed viewport: the shell's min-height
+ * and the sidebar's height. --ui-scale drives all three so they cannot drift.
+ *
+ * These rules live at the end of the file on purpose: the base .sidebar and
+ * .app-shell rules above set their own heights, and with equal specificity the
+ * later rule wins. Putting this block earlier silently does nothing.
+ *
+ * Browsers without `zoom` skip the whole block, so they keep an unscaled layout
+ * instead of getting shortened 100vh values and a gap at the bottom.
+ */
+@supports (zoom: 1) {
+  :root { --ui-scale: 1; }
+  @media (min-width: 1760px) { :root { --ui-scale: 1.12; } }
+  @media (min-width: 2400px) { :root { --ui-scale: 1.28; } }
+
+  @media (min-width: 1760px) {
+    body { zoom: var(--ui-scale); }
+    .app-shell { min-height: calc(100vh / var(--ui-scale)); }
+    .sidebar { height: calc(100vh / var(--ui-scale)); }
+    .auth-wrap { min-height: calc(100vh / var(--ui-scale)); }
+  }
+}
+
+/* Without zoom support, keep the board filling its viewport normally. */
+@supports not (zoom: 1) {
+  :root { --ui-scale: 1; }
+}

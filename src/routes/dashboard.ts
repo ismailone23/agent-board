@@ -51,6 +51,20 @@ dashboardRoutes.get("/dashboard", async (c) => {
 
   const [projects] = await sql`select count(*)::int as total from projects`;
 
+  // Per-project health: the thing you want to see on an ops dashboard.
+  const projectSummary = await sql`
+    select p.id, p.key, p.name, p.mission, p.docs,
+           (select count(*)::int from tasks t where t.project_id = p.id) as task_count,
+           (select count(*)::int from tasks t where t.project_id = p.id and t.status = 'done') as done_count,
+           (select count(*)::int from tasks t where t.project_id = p.id and t.status = 'review') as review_count,
+           (select coalesce(sum(r.cost_usd), 0) from runs r
+              join tasks t on t.id = r.task_id where t.project_id = p.id) as spend,
+           (select coalesce(sum(r.tokens_in + r.tokens_out), 0)::bigint from runs r
+              join tasks t on t.id = r.task_id where t.project_id = p.id) as tokens
+    from projects p
+    order by p.created_at
+  `;
+
   // Work in flight: the agent avatar feed people actually want to see.
   const inFlight = await sql`
     select t.id, t.title, t.status, t.priority, p.key as project_key,
@@ -100,6 +114,7 @@ dashboardRoutes.get("/dashboard", async (c) => {
     agents,
     skills: { ...skills, drift: drift.length, drift_names: drift.map((d) => d.name) },
     projects,
+    projectSummary,
     inFlight,
     ready,
     needsContext,

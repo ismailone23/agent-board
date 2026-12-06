@@ -33,7 +33,7 @@ export async function renderProjects(content, { state, navigate, reloadProjects 
     return;
   }
 
-  const grid = h("div", { class: "stat-grid", style: { gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" } });
+  const grid = h("div", { class: "card-grid" });
   for (const p of projects) {
     const hasMission = !!p.mission?.trim();
     const nonGoals = (p.out_of_scope ?? []).length;

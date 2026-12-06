@@ -123,7 +123,43 @@ export async function renderHome(content, { state, navigate }) {
       step(3, "Connect an agent", "Register one, copy its token.", () => navigate("connect")),
     ));
 
-  const left = h("div", {}, attention, flight, ready);
+  /* ------------------------------------------------------- project health */
+  const projectsCard = h("div", { class: "card tight" },
+    h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" } },
+      h("h3", { class: "section-title", style: { margin: 0 } }, "Projects"),
+      h("button", { class: "btn sm ghost", onclick: () => navigate("projects") }, "Manage")),
+  );
+  if (!d.projectSummary?.length) {
+    projectsCard.append(h("div", { class: "empty tiny" }, "No projects yet."));
+  } else {
+    for (const p of d.projectSummary) {
+      const pct = p.task_count ? Math.round((p.done_count / p.task_count) * 100) : 0;
+      const noMission = !p.mission?.trim();
+      projectsCard.append(h("div", {
+        class: "proj-row",
+        onclick: () => navigate("project", p.id),
+      },
+        h("div", { class: "proj-main" },
+          h("div", { class: "proj-head" },
+            h("span", { class: "pill blue" }, p.key),
+            h("span", { class: "proj-name" }, p.name),
+            p.review_count > 0 ? h("span", { class: "pill amber" }, `${p.review_count} to review`) : null,
+            noMission ? h("span", { class: "pill amber" }, "no mission") : null,
+          ),
+          h("div", { class: "proj-bar" },
+            h("div", { class: "proj-fill", style: { width: `${pct}%` } })),
+        ),
+        h("div", { class: "proj-stat" },
+          h("b", {}, `${p.done_count}/${p.task_count}`),
+          h("span", {}, "done")),
+        h("div", { class: "proj-stat" },
+          h("b", {}, money(p.spend)),
+          h("span", {}, "spend")),
+      ));
+    }
+  }
+
+  const left = h("div", {}, attention, flight, ready, projectsCard);
   const right = h("div", {}, quick, recent);
 
   content.append(

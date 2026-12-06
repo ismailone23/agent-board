@@ -103,7 +103,7 @@ export async function renderSkills(content, { state, navigate }) {
       ));
     }
     table.append(tbody);
-    card.append(table);
+    card.append(h("div", { class: "table-scroll" }, table));
   }
   content.append(card);
 }

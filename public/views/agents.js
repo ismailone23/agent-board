@@ -69,7 +69,7 @@ export async function renderAgents(content, { state, navigate }) {
       ));
     }
     table.append(tbody);
-    card.append(table);
+    card.append(h("div", { class: "table-scroll" }, table));
   }
 
   content.append(topbar, card);
